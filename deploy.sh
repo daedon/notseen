@@ -10,7 +10,8 @@
 set -euo pipefail
 
 SSH_TARGET="esteemfo@sgit.com"
-REMOTE_DIR="~/public_html"          # <-- adjust to where the app lives on the server
+SSH_KEY="${SSH_KEY:-}"               # optional: path to a specific SSH key
+REMOTE_DIR="~/public_html/sgit.com/pn"   # where the app lives on sgit.com
 GIT_REMOTE="git@github.com:daedon/notseen.git"
 BRANCH="main"
 
@@ -28,7 +29,7 @@ git push origin "$BRANCH"
 # 2) Pull on the server -------------------------------------------------------
 #    First run clones in place; data/ is untracked by git, so live notes are
 #    never touched. Later runs are a plain fast-forward pull.
-ssh "$SSH_TARGET" bash -s -- "$REMOTE_DIR" "$GIT_REMOTE" "$BRANCH" <<'REMOTE'
+ssh ${SSH_KEY:+-i "$SSH_KEY"} ${SSH_KEY:+-o IdentitiesOnly=yes} "$SSH_TARGET" bash -s -- "$REMOTE_DIR" "$GIT_REMOTE" "$BRANCH" <<'REMOTE'
 set -euo pipefail
 DIR="$1"; REMOTE="$2"; BRANCH="$3"
 mkdir -p "$DIR" && cd "$DIR"
