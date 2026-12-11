@@ -1,0 +1,11 @@
+# runtime data — never commit real notes, identities or audit logs
+data/
+data.orphanned-by-www/
+
+# test artefacts
+tests/shots/
+
+# editor/OS noise
+*.swp
+*~
+.DS_Store

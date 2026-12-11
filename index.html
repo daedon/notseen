@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+<title>PrivateNotepad — zero-knowledge notepad</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <button id="navToggle" class="iconbtn" title="Show navigation" aria-label="Show navigation">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h18"/></svg>
+  </button>
+  <h1 id="homeLink" title="Show welcome screen &amp; instructions">PrivateNotepad</h1>
+  <span class="sub">your notes, encrypted in your browser &mdash; the server only sees ciphertext</span>
+  <span class="spacer"></span>
+  <button id="themeToggle" class="iconbtn" title="Toggle light/dark theme" aria-label="Toggle light or dark theme">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+  </button>
+</header>
+
+<main>
+  <aside id="nav">
+    <div id="toolbar" role="toolbar" aria-label="Note and folder actions">
+      <button id="btnNewNote" class="iconbtn" title="New note" aria-label="New note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z"/><path d="M14 3v5h5"/><path d="M12 12v6"/><path d="M9 15h6"/></svg>
+      </button>
+      <button id="btnNewDir" class="iconbtn" title="New folder" aria-label="New folder">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><path d="M12 11v6"/><path d="M9 14h6"/></svg>
+      </button>
+      <button id="btnDelNote" class="iconbtn" title="Delete selected note" aria-label="Delete selected note" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+      </button>
+      <button id="btnDelDir" class="iconbtn" title="Delete selected folder" aria-label="Delete selected folder" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><path d="M10 12l4 4"/><path d="M14 12l-4 4"/></svg>
+      </button>
+      <button id="btnVerify" class="iconbtn" title="Verify note — show the ciphertext the server actually stores" aria-label="Verify note" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+      <button id="btnRebuild" class="iconbtn" title="Rebuild view from the server listing (self-heal)" aria-label="Rebuild view">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v5h-5"/></svg>
+      </button>
+    </div>
+
+    <div id="searchrow">
+      <input id="search" type="search" placeholder="Search titles…" aria-label="Search notes">
+      <label id="searchContentLbl" title="Also search inside note contents (decrypted locally, in this browser)">
+        <input id="searchContent" type="checkbox"> contents
+      </label>
+    </div>
+
+    <div id="tree" role="tree" aria-label="Notes and folders"></div>
+
+    <div class="sideSep"></div>
+    <button id="exportid" type="button" class="widebtn">Export identity… <span class="fmt">(.npid)</span></button>
+    <button id="importid" type="button" class="widebtn">Import identity… <span class="fmt">(.npid)</span></button>
+    <button id="exportnb" type="button" class="widebtn">Export notebook backup… <span class="fmt">(.npnb)</span></button>
+    <button id="importnb" type="button" class="widebtn">Import notebook backup… <span class="fmt">(.npnb)</span></button>
+
+    <div id="adminbox" hidden>
+      <div class="sideSep"></div>
+      <div id="admintitle">Administrator</div>
+      <button id="btnPurge" type="button" class="widebtn danger">Purge all other users…</button>
+      <div id="adminhint">You can delete other users&rsquo; ciphertext. You can never read it.</div>
+    </div>
+
+    <div id="quota">
+      <div id="quotabar"><div id="quotafill"></div></div>
+      <div id="quotatext"></div>
+    </div>
+    <div id="idhint">Your identity lives only in this browser. Export it to access your notebook from other machines.</div>
+  </aside>
+  <div id="navoverlay"></div>
+
+  <section id="mainpane">
+    <section id="welcome">
+      <h2><span id="welcomeGreet">Your zero-knowledge notepad</span><button id="btnNick" type="button" class="nickedit" title="Set or change your nickname" aria-label="Set or change your nickname">✎ nickname</button></h2>
+      <div id="idstatus"></div>
+      <div id="adminack" class="adminack" hidden></div>
+      <ul>
+        <li>Your encryption key is generated <strong>in this browser</strong> and kept in localStorage &mdash; it is never sent to the server.</li>
+        <li>Notes <em>and titles</em> are encrypted with AES-256-GCM before upload; the server stores opaque blobs only.</li>
+        <li>Folder names are encrypted too. The file tree can always be rebuilt from the server&rsquo;s listing, so a lost cache never loses notes.</li>
+        <li><strong>Moving between computers:</strong> &ldquo;Export identity&rdquo; saves a passphrase-encrypted <code>.npid</code> file; &ldquo;Export notebook backup&rdquo; saves everything as <code>.npnb</code>. Import either on another machine.</li>
+      </ul>
+      <p class="warn">Clearing this site&rsquo;s data deletes your key &mdash; and with it, access to your notes forever, unless you have an export. The server cannot help you. That is the trade-off.</p>
+      <div id="adminoffer" hidden>
+        <strong>No administrator registered yet.</strong>
+        <p class="hint">The admin slot can be claimed once, while it is free &mdash; it is never inherited by accident.
+        An administrator can purge other users&rsquo; stored files, but can never read them (zero-knowledge),
+        and every purge is written to a server-side audit log.</p>
+        <button id="btnRegister" type="button" class="btn">Register this identity as administrator</button>
+      </div>
+      <div class="dlgbtns"><button id="btnFirstNote" type="button" class="btn">New note</button></div>
+    </section>
+
+    <section id="editor" hidden>
+      <div id="editormeta"><span id="whereami"></span><span>&middot;</span><span id="savestate"></span></div>
+      <input id="title" type="text" placeholder="Note title" maxlength="200" aria-label="Note title">
+      <textarea id="content" placeholder="Type here… (saves automatically, or Ctrl+S)" aria-label="Note content"></textarea>
+      <div class="buttons">
+        <!-- No Save/Delete buttons here on purpose: notes autosave, and the
+             delete icon lives in the navigator toolbar. Ctrl+S still works.
+             Ctrl+N is trapped by every browser (new-tab, not cancelable), so
+             new notes also get a real, labelled button here. -->
+        <button id="btnNewNoteBottom" type="button" class="btn" title="Start a new note">+ New note</button>
+        <label class="movelabel">Move this note to <select id="moveto" aria-label="Move note to folder"></select></label>
+      </div>
+    </section>
+  </section>
+</main>
+
+<footer><span id="status" role="status"></span></footer>
+
+<!-- ===== dialogs ===== -->
+
+<dialog id="dlgExport">
+  <h2>Export identity</h2>
+  <p class="hint">Creates a <code>.npid</code> file containing your user id and master key,
+  encrypted under a passphrase-derived key (PBKDF2-SHA256, 250k iterations, AES-256-GCM).
+  <strong>Forget the passphrase and the file can never be opened again.</strong></p>
+  <label>Passphrase
+    <input id="expPass" type="password" autocomplete="new-password" minlength="8">
+  </label>
+  <label>Repeat passphrase
+    <input id="expPass2" type="password" autocomplete="new-password" minlength="8">
+  </label>
+  <div id="expState" class="dlgstate"></div>
+  <div class="dlgbtns">
+    <button id="expGo" type="button" class="btn" disabled>Encrypt &amp; download</button>
+    <button id="expCancel" type="button" class="btn ghost">Cancel</button>
+  </div>
+</dialog>
+
+<dialog id="dlgImport">
+  <h2>Import identity</h2>
+  <p class="hint">Choose an exported <code>.npid</code> file and type the passphrase it was
+  encrypted with. This replaces the identity stored in this browser; your notes then load
+  from the server under that identity.</p>
+  <label>Identity file
+    <input id="impFile" type="file" accept=".npid,application/json">
+  </label>
+  <label>Passphrase
+    <input id="impPass" type="password" autocomplete="current-password">
+  </label>
+  <div id="impState" class="dlgstate"></div>
+  <div class="dlgbtns">
+    <button id="impGo" type="button" class="btn" disabled>Decrypt &amp; import</button>
+    <button id="impCancel" type="button" class="btn ghost">Cancel</button>
+  </div>
+</dialog>
+
+<dialog id="dlgExportNb">
+  <h2>Export notebook backup</h2>
+  <p class="hint">Creates a <code>.npnb</code> file containing <strong>your identity AND every
+  note and folder</strong>, encrypted under a passphrase you choose (PBKDF2-SHA256, 250k
+  iterations, AES-256-GCM). This is the full offline backup.
+  <strong>Forget the passphrase and the file is dead weight forever.</strong></p>
+  <label>Passphrase
+    <input id="expNbPass" type="password" autocomplete="new-password" minlength="8">
+  </label>
+  <label>Repeat passphrase
+    <input id="expNbPass2" type="password" autocomplete="new-password" minlength="8">
+  </label>
+  <div id="expNbState" class="dlgstate"></div>
+  <div class="dlgbtns">
+    <button id="expNbGo" type="button" class="btn" disabled>Encrypt &amp; download</button>
+    <button id="expNbCancel" type="button" class="btn ghost">Cancel</button>
+  </div>
+</dialog>
+
+<dialog id="dlgImportNb">
+  <h2>Import notebook backup</h2>
+  <p class="hint">Choose a <code>.npnb</code> backup and type its passphrase. The identity inside
+  it <strong>replaces</strong> the identity stored in this browser, and every note and folder in
+  the backup is restored to the server under that identity. Notes with the same id are
+  overwritten; everything else already on the server stays (but becomes invisible).</p>
+  <label>Backup file
+    <input id="impNbFile" type="file" accept=".npnb,application/json">
+  </label>
+  <label>Passphrase
+    <input id="impNbPass" type="password" autocomplete="current-password">
+  </label>
+  <div id="impNbState" class="dlgstate"></div>
+  <div class="dlgbtns">
+    <button id="impNbGo" type="button" class="btn" disabled>Decrypt &amp; restore</button>
+    <button id="impNbCancel" type="button" class="btn ghost">Cancel</button>
+  </div>
+</dialog>
+
+<dialog id="dlgVerify">
+  <h2>Verify note</h2>
+  <p class="hint">Exactly what the server stores &mdash; and what it decrypts to in your browser.
+  If the plaintext below matches your note, the server never saw anything else.</p>
+  <div class="verifymeta" id="verifyMeta"></div>
+  <p class="hint">On the server (ciphertext):</p>
+  <pre class="serverblob" id="verifyRaw"></pre>
+  <p class="hint">Decrypts to (plaintext, only in this browser):</p>
+  <pre class="serverblob" id="verifyPlain"></pre>
+  <div class="dlgbtns"><button id="verifyClose" type="button" class="btn ghost">Close</button></div>
+</dialog>
+
+<dialog id="dlgPurge">
+  <button id="purgeX" class="dlgx" type="button" title="Close" aria-label="Close">✕</button>
+  <h2>Purge all other users</h2>
+  <p class="hint">Deletes every stored file belonging to every user <strong>except you</strong>.
+  Their notes are gone for good; yours are kept. The server is zero-knowledge, so this is
+  deletion only &mdash; it can never expose anyone&rsquo;s content. The action is written to the
+  server&rsquo;s audit log.</p>
+  <p class="hint" id="purgeStats">&nbsp;</p>
+  <label>Type <code>PURGE</code> to confirm
+    <input id="purgeConfirm" type="text" autocomplete="off" spellcheck="false">
+  </label>
+  <div id="purgeState" class="dlgstate"></div>
+  <div class="dlgbtns">
+    <button id="purgeGo" type="button" class="btn danger" disabled>Delete everything else</button>
+    <button id="purgeCancel" type="button" class="btn ghost">Cancel</button>
+  </div>
+</dialog>
+
+<dialog id="dlgConfirm">
+  <h2>Are you sure?</h2>
+  <p class="hint pre-line" id="confirmMsg"></p>
+  <div class="dlgbtns">
+    <button id="confirmOk" type="button" class="btn danger">OK</button>
+    <button id="confirmCancel" type="button" class="btn ghost">Cancel</button>
+  </div>
+</dialog>
+
+<dialog id="dlgPrompt">
+  <h2 id="promptTitle">Enter a value</h2>
+  <p class="hint pre-line" id="promptMsg"></p>
+  <label><span id="promptLabel">Value</span>
+    <input id="promptInput" type="text" autocomplete="off" maxlength="80">
+  </label>
+  <div class="dlgbtns">
+    <button id="promptOk" type="button" class="btn">OK</button>
+    <button id="promptCancel" type="button" class="btn ghost">Cancel</button>
+  </div>
+</dialog>
+
+<noscript><p class="noscript-msg">PrivateNotepad needs JavaScript — all encryption happens in your browser.</p></noscript>
+<script src="app.js"></script>
+</body>
+</html>
