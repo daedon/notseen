@@ -172,11 +172,11 @@ Requires PHP 8.x with the Apache module (the same install PrivateBin needs):
 ```bash
 sudo apt update
 sudo apt install -y php8.3 libapache2-mod-php8.3
-sudo chown -R www-data:www-data /var/www/html/PrivateNotepad/data
+sudo chown -R www-data:www-data /var/www/html/notseen/data
 sudo systemctl restart apache2
 ```
 
-Then browse to **http://localhost/PrivateNotepad/**.
+Then browse to **http://localhost/notseen/**.
 
 > `localhost` counts as a secure context, so WebCrypto works there. Over a
 > plain-HTTP LAN IP, `crypto.subtle` is unavailable by design — use HTTPS for
@@ -189,7 +189,7 @@ Ubuntu/Mint Apache ships `AllowOverride None` for `/var/www`, so the bundled
 `/etc/apache2/conf-available/PrivateNotepad.conf`, then `sudo a2enconf PrivateNotepad.conf`):
 
 ```apache
-<Directory /var/www/html/PrivateNotepad/data>
+<Directory /var/www/html/notseen/data>
     Require all denied
 </Directory>
 ```
@@ -208,14 +208,14 @@ rights, whichever suits:
 
 ```bash
 # A: hand data/ to the web-server user outright
-sudo chown -R www-data:www-data /var/www/html/PrivateNotepad/data
-sudo setfacl -m u:www-data:rwx /var/www/html/PrivateNotepad   # lets it recreate data/ if ever missing again
+sudo chown -R www-data:www-data /var/www/html/notseen/data
+sudo setfacl -m u:www-data:rwx /var/www/html/notseen   # lets it recreate data/ if ever missing again
 
 # B: ACLs only (what this box uses; no ownership changes, both humans and
 #     the web server keep access, inheritance covers future files)
-setfacl -m  u:www-data:rwx /var/www/html/PrivateNotepad
-setfacl -m  u:www-data:rwx /var/www/html/PrivateNotepad/data
-setfacl -d -m u:www-data:rwx,u:don:rwx /var/www/html/PrivateNotepad/data
+setfacl -m  u:www-data:rwx /var/www/html/notseen
+setfacl -m  u:www-data:rwx /var/www/html/notseen/data
+setfacl -d -m u:www-data:rwx,u:don:rwx /var/www/html/notseen/data
 ```
 
 The app recreates `data/` and its `.htaccess` guard automatically on the next
@@ -278,7 +278,7 @@ node tests/ui-test.js        # expects 47 passed, 0 failed
 ```
 
 `tests/public-smoke.js` is the same idea aimed at a **public deployment**
-(`PN_URL` overrides the target, default `https://sgit.com/PrivateNotepad/`):
+(`PN_URL` overrides the target, default `https://sgit.com/notseen/`):
 16 assertions covering first visit + nickname prompt, autosave over HTTPS,
 verify dialog, reload greeting, admin-slot hygiene (it never registers — the
 slot is left for the owner), search, theme, mobile drawer and console

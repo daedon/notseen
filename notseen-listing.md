@@ -45,7 +45,7 @@ whole-notebook encrypted backup.
 - Current H1 is "PrivateNotepad — a zero-knowledge browser notepad (v3, hobby project)".
   Suggested: "notseen — a zero-knowledge browser notepad". Keep "PrivateNotepad"
   as a former-name line if you want continuity: "formerly PrivateNotepad".
-- Repo dir on the server can stay /var/www/html/PrivateNotepad — only the
-  GitHub repo name and README branding need to change.
+- Server app dir is now ~/public_html/sgit.com/notseen (was .../pn, formerly
+  .../PrivateNotepad); the local repo dir is /var/www/html/notseen.
 - Before claiming: check github.com/search?q=notseen&type=repositories and
   grab github.com/notseen if the org/user name is free.

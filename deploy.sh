@@ -11,7 +11,7 @@ set -euo pipefail
 
 SSH_TARGET="esteemfo@sgit.com"
 SSH_KEY="${SSH_KEY:-}"               # optional: path to a specific SSH key
-REMOTE_DIR="~/public_html/sgit.com/pn"   # where the app lives on sgit.com
+REMOTE_DIR="~/public_html/sgit.com/notseen"   # where the app lives on sgit.com
 GIT_REMOTE="git@github.com:daedon/notseen.git"
 BRANCH="main"
 

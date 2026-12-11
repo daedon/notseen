@@ -7,7 +7,7 @@
  */
 const fs = require('fs');
 
-const APP = '/var/www/html/PrivateNotepad/app.js';
+const APP = '/var/www/html/notseen/app.js';
 const DATA = '/tmp/pntest/data';
 const SRC = fs.readFileSync(APP, 'utf8');
 

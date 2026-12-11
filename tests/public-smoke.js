@@ -1,6 +1,6 @@
 'use strict';
 /* PrivateNotepad — public-deployment smoke test (Playwright + Firefox).
- * Runs against a PUBLIC instance (default https://sgit.com/PrivateNotepad/,
+ * Runs against a PUBLIC instance (default https://sgit.com/notseen/,
  * override with PN_URL). Read-mostly: it creates ONE throwaway identity and
  * one note so the whole flow (identity -> nickname -> autosave -> verify ->
  * reload) is exercised over the wire. It NEVER registers as administrator —
@@ -20,7 +20,7 @@ const { firefox } = playwright;
 const fs = require('fs');
 const path = require('path');
 
-const URL = process.env.PN_URL || 'https://sgit.com/PrivateNotepad/';
+const URL = process.env.PN_URL || 'https://sgit.com/notseen/';
 const SHOTS = path.join(__dirname, 'shots-public');
 fs.mkdirSync(SHOTS, { recursive: true });
 
