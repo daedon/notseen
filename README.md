@@ -4,12 +4,10 @@
 
 *(formerly PrivateNotepad — a hobby project, v3)*
 
-A notepad in your browser where the server never sees your notes. Notes — and
-their titles and folder names — are encrypted **in the browser** with AES-256-GCM
-(WebCrypto, PBKDF2-derived keys) before upload; the server stores only opaque
-ciphertext blobs. Same trust model as PrivateBin, but with persistent notes,
-an encrypted folder tree, pseudonymous identities you can export/import, and a
-whole-notebook encrypted backup.
+A notepad in your browser where the server never sees your notes. Notes, 
+their titles and folder names are encrypted **in the browser** with AES-256-GCM
+(WebCrypto, PBKDF2-derived keys) before upload; the server stores only 
+ciphertext blobs. Same trust model as (and inspired by) PrivateBin, but with persistent notes, an encrypted folder tree, pseudonymous identities you can export/import, and a whole-notebook encrypted backup.
 
 - **No accounts, no database, no tracking** — one PHP file and flat files on disk
 - **Your key never leaves the browser** — export a passphrase-encrypted `.npid`
@@ -31,24 +29,24 @@ of the existing `.npid` identity export.
 
 ## How it works
 
-1. **First visit** — the browser generates a random 256-bit master key and a
+1. **First visit**: the browser generates a random 256-bit master key and a
    random 16-hex user id, both in `localStorage`. The key is never sent
-   anywhere; the id is just a namespace label the server stores blobs under.
-   A "Read me first" note with instructions is created automatically, and the
+   anywhere; the id is just a namespace label the server stores encrypted blobs under.
+   A "Read me first" note with instructions is created automatically and the
    welcome screen offers the (one-time) administrator registration while the
    slot is free.
 2. **Notes** — each note is encrypted as `{t: title, c: content, cr, up}` and
    uploaded as one blob. Folder names are encrypted the same way, in a tiny
    per-folder metadata blob.
-3. **The file tree** — the *server's file listing is the structural truth*.
+3. **The file tree**: the *server's file listing is the structural truth*.
    An encrypted "index" blob is only a **display cache** (titles + folder
    names) so the tree renders without decrypting every note. If the cache is
    lost, desyncs, or you press the rebuild button, it is reconstructed from
-   the listing by decrypting the blobs — nothing is ever unrecoverable.
-4. **Identity export / import** — unchanged from v2: a passphrase-wrapped
+   the listing by decrypting the blobs, nothing is ever unrecoverable.
+4. **Identity export / import**: unchanged from v2: a passphrase-wrapped
    `.npid` file (PBKDF2-SHA256, 250k iterations + AES-256-GCM), handled
    entirely in the browser.
-5. **Notebook backup** — new in v3: a `.npnb` file containing the identity
+5. **Notebook backup**: new in v3, a ".npnb" file containing the identity
    **plus every note and folder**, sealed under a passphrase you choose.
    Importing it on another browser adopts that identity and restores the
    whole notebook. This is also your recovery plan if localStorage dies.
@@ -63,7 +61,6 @@ of the existing `.npid` identity export.
 | `api.php`             | Backend: stores ciphertext blobs only            |
 | `data/`               | Runtime storage (see layout below)               |
 | `tests/integration-test.js` | Node integration tests for the storage core |
-| `PROPOSAL-REVIEW.md`  | The design review this version was built from    |
 
 ## Storage layout (sharded like PrivateBin)
 
@@ -78,7 +75,7 @@ data/<xx>/<uid>/<did>/<nid>   encrypted note blob inside folder <did>
 
 Every id on disk is a random 16-hex string the **client** generated; the
 server only validates the shape (`[a-f0-9]{16}`) and never accepts
-client-chosen path names — that is the path-traversal defence. User-chosen
+client-chosen path names, that is the path-traversal defence. User-chosen
 names (note titles, folder names) exist only inside encrypted blobs.
 
 ## API
