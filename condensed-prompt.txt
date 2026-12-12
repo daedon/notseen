@@ -1,0 +1,78 @@
+NOTSEEN / PrivateNotepad v3 - condensed technical prompt
+========================================================
+
+GOAL
+Browser-based zero-knowledge notepad. Server stores ciphertext only.
+
+CRYPTO (client-side, WebCrypto)
+- Identity created in-browser on first visit: random 16-hex user id +
+  random 256-bit master key. Lives in localStorage ONLY. Never sent to
+  the server, never logged.
+- Every note AND its subject line encrypted with AES-256-GCM before
+  upload. Folder names encrypted too; server sees folder ids and sizes
+  only, never names.
+- .npid export: id + master key encrypted under a user-chosen passphrase
+  via PBKDF2-SHA256, 250000 iterations. Import on another machine
+  restores the identity.
+- .npnb export: full notebook backup (identity + every note and folder)
+  in one passphrase-encrypted file; importing restores the whole notebook.
+- No server-side recovery anywhere. Lose passphrase or localStorage =
+  data gone. UI must state this plainly.
+
+SERVER (single endpoint: api.php)
+- Notes stored under DATA/<user-id>/ on the server.
+- DATA/server.id: one-time random generation token, created at first
+  initialization of the data dir, shipped with every tree response as
+  serverId. Deleting DATA/ yields a DIFFERENT token on re-init -> client
+  detects the wipe.
+- DATA/purge.epoch: integer bumped by an admin purge, shipped with tree
+  responses; lets a returning client know its notes were purged.
+- Admin/superuser: the first user ever created. May purge all other
+  users' files except own. Admin is exempt from identity resets.
+- Wipe/re-init detection (client): reset local identity and create a
+  fresh one ONLY IF tree is empty AND user is not admin AND (serverId
+  differs from remembered value OR remembered purge epoch differs from
+  server's). A browser with no remembered serverId but a remembered
+  epoch and an empty tree also resets (upgrade path). Reset must show a
+  red status line explaining what happened; never silent.
+
+UI
+- Left column: navigation/file manager. Right: subject line + notepad
+  take most of the viewport.
+- Light/dark theme toggle.
+- Sidebar icon row with tooltips: New note, New directory, Delete note,
+  Delete directory, Verify note (shows stored ciphertext to reassure the
+  user), Reload tree from server.
+- File manager: directories toggle open/close, clicking a note opens it,
+  title search box. Directory depth starts at ONE level.
+- The tree is always rebuildable from the server's file listing (reload);
+  a lost display cache must never lose notes.
+- First-time visitor: identity auto-created, welcome/instruction note
+  opened (told to export identity, import it on another computer).
+- Identity panel buttons: Export identity (.npid), Import identity (.npid),
+  Export notebook backup (.npnb), Import notebook backup (.npnb).
+- Status line shows save state and errors (incl. wipe detection).
+
+OPS
+- Repo: /var/www/html/notseen on codex2; GitHub daedon/notseen.
+- Deploy: ~/bin/deploy-notseen.sh (wrapper; sets/exports NOTSEEN_REPO)
+  -> ~/bin/deploy.sh (engine: commit, push, ssh pull into
+  ~/public_html/sgit.com/notseen on sgit.com). Engine honors the
+  NOTSEEN_REPO env override for the repo location.
+- SSH: esteemfo@sgit.com with ~/.ssh/id_ed25519 (authorized server-side).
+- Server .htaccess must 403-block: *.sh, *.md, *.txt, tests/. Dev files
+  must never be web-served.
+- DATA/ (note storage) and all identity secrets stay out of git and out
+  of the web root.
+
+TESTING
+- Integration suite (CLI) plus headless-Firefox UI suite; cover crypto
+  round-trip, export/import, admin purge, wipe detection + guards,
+  empty-tree and admin exemptions. Run both before deploying.
+
+INVARIANTS
+1. Master key and passphrase never leave the browser.
+2. Server sees ciphertext, ids and sizes only - never plaintext, never keys.
+3. Identity reset only under the guarded wipe conditions, always visible.
+4. Dev tooling/docs live outside the web root or are 403-blocked.
+5. All user state is rebuildable from the server's file listing.
