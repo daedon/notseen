@@ -23,6 +23,15 @@
  * confirmation, audit-logged server-side), per-user quota, and whole-notebook
  * encrypted backup (.npnb) in addition to identity export (.npid).
  *
+ * Identity management: the row of buttons below the note editor carries the
+ * export/import actions, Delete Identity (this browser only; refused for the
+ * administrator) and — administrator only — Purge All. The left-panel copies
+ * of these buttons were removed; the nav panel is notes-and-folders only.
+ * A browser with no saved identity — first visit, purge/re-init wipe, or
+ * after Delete Identity — passes a gate: create a new identity, or import
+ * one permanently (localStorage) or for this session only (memory; gone when
+ * the tab closes).
+ *
  * A returning browser also checks two server-side markers shipped with every
  * tree response: the purge counter (data/purge.epoch) and the data-directory
  * generation token (data/server.id). If the admin purged since this browser's
@@ -61,6 +70,7 @@ const state = {
     uid: null,
     key: null,                        // Uint8Array(32), never leaves the browser
     isNew: false,
+    sessionOnly: false,               // identity lives in memory only (session import)
     nick: '',                         // local-only; travels inside encrypted exports
     tree: { notes: [], dirs: [] },    // structural truth, from GET tree
     purgeEpoch: 0,                    // server-wide purge counter, from GET tree
@@ -963,8 +973,9 @@ async function checkAdmin() {
 }
 
 function updateAdminUI() {
-    $('adminbox').hidden = !state.admin.isMine;
+    $('btnPurgeEd').hidden = !state.admin.isMine;   // the purge button lives in the editor row now
     $('adminoffer').hidden = state.admin.registered;
+    updateDeleteIdentityButtons();
     renderAdminAck();
 }
 
@@ -980,7 +991,7 @@ async function registerAdmin() {
         await api('POST', { action: 'admin', register: '1' });
         await checkAdmin();
         updateAdminUI();
-        setStatus('You are now the administrator — the purge button is in the left panel.', 'ok');
+        setStatus('You are now the administrator — the [Purge All] button is in the row below your notes.', 'ok');
     } catch (e) {
         setStatus('Registration failed: ' + e.message, 'err');
     }
@@ -1084,6 +1095,7 @@ async function applyImportedIdentity(id) {
     state.uid = id.uid;
     state.key = id.keyBytes;
     state.isNew = false;
+    state.sessionOnly = false;        // a permanent import ends any session identity
     setNickname(id.nick || '');      // the exported file is the source of truth
     if (id.nick) { markNickAsked(); }
     else { try { localStorage.removeItem(LS_NICK_ASKED); } catch { /* ignore */ } }
@@ -1093,6 +1105,177 @@ async function applyImportedIdentity(id) {
     setStatus('Identity imported — ' + count + ' note(s) loaded.', 'ok');
     /* An identity from an older export carries no nickname — ask once. */
     if (domReady()) await maybeAskNickname();
+}
+
+/* The import dialog is promise-driven so BOTH the buttons and the new-user
+ * gate can await its outcome: 'permanent', 'session' or null (cancelled).
+ * Only one import dialog can be open at a time. */
+let importDialogResolve = null;
+
+function openImportDialog() {
+    const dlg = $('dlgImport');
+    $('impFile').value = '';
+    $('impPass').value = '';
+    $('impGo').disabled = true;
+    $('impSession').disabled = true;
+    $('impState').textContent = '';
+    $('impState').className = 'dlgstate';
+    dlg.showModal();
+    return new Promise(resolve => { importDialogResolve = resolve; });
+}
+
+function settleImportDialog(result) {
+    const r = importDialogResolve;
+    importDialogResolve = null;
+    const dlg = $('dlgImport');
+    if (dlg.open) dlg.close();
+    if (r) r(result);
+}
+
+/* ---------- session-only identity import ----------
+ * The identity (id + master key + nickname) lives in MEMORY only: nothing
+ * is written to localStorage, and the provisional identity a fresh visit
+ * generated is dropped, so the browser is left exactly as identity-less as
+ * it was before. Closing or reloading the tab ends access — re-import, or
+ * export first (the Export identity buttons work with session keys too). */
+async function applySessionIdentity(id) {
+    forgetStoredIdentity();
+    state.uid = id.uid;
+    state.key = id.keyBytes;
+    state.isNew = false;
+    state.sessionOnly = true;
+    state.nick = (id.nick || '').trim().slice(0, NICK_MAX);   // memory only, never persisted
+    if (domReady()) renderGreeting();
+    resetViewState();
+    await bootAfterIdentityChange();
+    const count = Object.keys(state.index.notes).length;
+    setStatus('Session identity ' + id.uid + ' active — ' + count + ' note(s) loaded. '
+        + 'Nothing was saved in this browser: reload or close the tab and it is gone. '
+        + 'Export the identity (or a notebook backup) before you leave if you want to keep them.', 'warn');
+}
+
+/* ---------- new-user gate: create vs import ----------
+ * A browser with no saved identity — first visit, wiped by an admin purge or
+ * a server re-init (detectPurgeReset), or after Delete Identity — is asked
+ * what to do before anything is seeded. The provisional identity
+ * loadIdentity() generated stays in localStorage until the gate resolves;
+ * every branch keeps, replaces or drops it, so the browser never ends up
+ * half-identified. Cancelling the choice is not offered: the dialog cannot
+ * be dismissed without deciding (Esc is blocked). */
+
+function forgetStoredIdentity() {
+    for (const k of [LS_UID, LS_KEY, LS_NICK, LS_NICK_ASKED]) {
+        try { localStorage.removeItem(k); } catch { /* ignore */ }
+    }
+}
+
+function askNewUserChoice(msg) {
+    return new Promise(resolve => {
+        const dlg = $('dlgNewUser');
+        $('newUserMsg').textContent = msg;
+        dlg.oncancel = e => e.preventDefault();     // a decision is required — Esc must not skip it
+        $('nuCreate').onclick = () => { dlg.close(); resolve('create'); };
+        $('nuImport').onclick = () => { dlg.close(); resolve('import'); };
+        dlg.showModal();
+    });
+}
+
+async function gateNewIdentity(resetReason) {
+    const msg = (resetReason === 'purge' || resetReason === 'reinit')
+        ? (resetReason === 'purge'
+            ? 'The administrator purged this server, so the identity stored in this browser was wiped — it can no longer open anything.'
+            : 'The server’s note storage was wiped or reinitialised, so the identity stored in this browser was wiped — it can no longer open anything.')
+          + '\n\nCreate a new identity, or import the one you exported earlier (.npid file + passphrase). '
+          + 'Holding a full .npnb notebook backup? You can create an identity first and then use “Import Notebook” — '
+          + 'it replaces this browser’s identity with the one inside the backup and restores every note.'
+        : 'This browser has no saved identity yet.\n\n'
+          + '[Create a new identity] generates a random id and a random 256-bit master key right here, in this browser, '
+          + 'and stores them in this browser (localStorage).\n\n'
+          + '[Import an identity] loads one exported from another browser (.npid file + its passphrase) — for a new '
+          + 'computer, or to restore a notebook whose browser data was lost. A full .npnb backup can be imported '
+          + 'afterwards with “Import Notebook”.';
+    for (;;) {
+        const choice = await askNewUserChoice(msg);
+        if (choice === 'create') return 'create';
+        const result = await openImportDialog();       // 'permanent' | 'session' | null
+        if (result) return result;
+    }
+}
+
+/* ---------- delete identity (this browser only) ----------
+ * Removes id + key + nickname from localStorage (a session identity was
+ * never there), then runs the new-user gate again. The zero-knowledge server
+ * cannot be told to “forget” a user — the ciphertext stays on the server,
+ * unreachable without the key — so without an export those notes are lost
+ * for good.
+ * The administrator is exempt: the UI refuses to delete the admin identity
+ * (claim-once slot; the purge tool exists to protect this server). Like
+ * everything honour-system in this app, clearing site data by hand still
+ * works — no browser-local check can prevent that. */
+
+function updateDeleteIdentityButtons() {
+    for (const bid of ['btnDelIdentityEd']) {
+        const b = $(bid);
+        if (!b) continue;
+        b.disabled = state.admin.isMine;
+        b.title = state.admin.isMine
+            ? 'The administrator identity cannot be deleted from this app.'
+            : 'Delete this identity from this browser — the server keeps the ciphertext, unreachable without the key.';
+    }
+}
+
+async function deleteIdentity() {
+    if (state.admin.isMine) {
+        setStatus('The administrator identity cannot be deleted from this app — the admin slot is claim-once, and the purge tool exists to protect this server.', 'err');
+        return;
+    }
+    const ok = await confirmDlg(
+        'Delete the identity for this browser?\n\n'
+        + (state.sessionOnly
+            ? 'This is a session-only identity — nothing was ever written to this browser.\n\n'
+            : 'If you have not exported this identity (or a full notebook backup), every note you own becomes '
+              + 'ciphertext forever: the key that decrypts them is about to be destroyed, and the server cannot help you.\n\n')
+        + 'The encrypted notes stay on the server, unreachable. Afterwards you will be asked to create a new identity or import one.',
+        'Delete identity', true);
+    if (!ok) return;
+    clearTimeout(state.autosaveTimer);
+    forgetStoredIdentity();
+    state.sessionOnly = false;
+    state.nick = '';
+    const fresh = loadIdentity();          // provisional id+key; the gate decides its fate
+    state.uid = fresh.uid;
+    state.key = fresh.key;
+    state.isNew = true;
+    resetViewState();
+    await bootAfterIdentityChange();
+    await gateNewIdentity('');
+    await bootAfterIdentityChange();
+    updateAdminUI();
+    if (state.isNew && !state.sessionOnly) {
+        const st = await seedNewIdentity('');
+        await maybeAskNickname();
+        if (st) setStatus(st, 'warn');
+    }
+}
+
+/* Brand-new identity (chosen at the gate, or after a purge/re-init wipe):
+ * seed the welcome note and return the status line explaining the situation.
+ * Returns '' for anything that is not a fresh-and-empty identity (e.g. an
+ * imported notebook was loaded instead). */
+async function seedNewIdentity(resetReason) {
+    if (!(state.isNew && !state.sessionOnly
+          && state.tree.notes.length === 0 && state.tree.dirs.length === 0)) return '';
+    const nid = await createWelcomeNote();
+    if (nid) {
+        await refreshTree();
+        renderTree();
+        await openNote(nid, '');
+    }
+    return resetReason === 'purge'
+        ? 'The administrator purged the server — your old notes are gone for good. This browser was reset and a brand-new identity created; export it (Export identity, below your notes) to keep your notebook safe.'
+        : resetReason === 'reinit'
+            ? 'The server’s note storage was wiped or reinitialised — your old notes are gone for good. This browser was reset and a brand-new identity created; export it (Export identity, below your notes) to keep your notebook safe.'
+            : 'New identity created in this browser — export it (Export identity, below your notes) to move your notebook elsewhere.';
 }
 
 /* ---------- notebook export / import (.npnb) ----------
@@ -1322,51 +1505,29 @@ async function maybeAskNickname() {
 /* ---------- first-visit instructions ---------- */
 
 const WELCOME_NOTE_TITLE = 'Read me first';
-const WELCOME_NOTE_BODY = `Welcome to PrivateNotepad v3 — a zero-knowledge notepad.
+/* The welcome-note text lives in readmefirst.txt next to index.html so it can
+   be edited without touching app.js. It is fetched when a brand-new identity
+   is created; WELCOME_NOTE_FALLBACK is only used if the fetch fails. */
+const WELCOME_NOTE_FALLBACK =
+    'Welcome to PrivateNotepad v3 — a zero-knowledge notepad.\n\n'
+    + '(The full "Read me first" text could not be loaded from readmefirst.txt.)';
 
-WHAT JUST HAPPENED
-A new identity was created in THIS browser: a random 16-hex user id plus a
-random 256-bit master key. The key was generated here and is never sent to
-the server; it lives in this browser's localStorage.
-
-HOW YOUR NOTES ARE STORED
-- Every note — and its title — is encrypted in this browser with AES-256-GCM
-  before upload. The server only ever sees opaque ciphertext.
-- Folders and their names are encrypted too. The server sees folder ids and
-  sizes, never names.
-- The file tree on the left is rebuilt from the server's file listing at any
-  time (the circular-arrow button); even a lost display cache never loses
-  notes.
-
-MOVING TO ANOTHER COMPUTER
-- "Export identity…" downloads a .npid file: your id + key, encrypted under a
-  passphrase YOU choose (PBKDF2-SHA256, 250k iterations). Store it in a
-  password manager. On the other machine: "Import identity…".
-- "Export notebook backup…" (.npnb) is the full backup: identity PLUS every
-  note and folder, in one passphrase-encrypted file. Importing it on another
-  browser restores the whole notebook.
-- There is NO recovery anywhere. Lose the passphrase and the file is dead
-  weight; lose localStorage AND your exports and the notes are ciphertext
-  forever. The server cannot help you — that is the zero-knowledge trade-off.
-
-A FEW WARNINGS
-- Clearing this site's data deletes your key. Export first.
-- Delete is delete: there is no trash. The server removes the file for good.
-- While no administrator is registered, the offer to claim the role appears
-  on the welcome screen. An admin can PURGE other users' files — never read
-  them — and every purge is audit-logged server-side. A purge deletes your
-  stored notes for good; the next time you open this app it notices, wipes
-  the stale identity from this browser and starts you fresh.
-
-Shortcuts: Ctrl+S saves. (Ctrl+N belongs to your browser, not to us —
-start a new note with the page-with-plus icon in the toolbar or the
-[+ New note] button below the note.) Changes also save automatically
-about 1.5 seconds after you stop typing.`;
+async function welcomeNoteBody() {
+    try {
+        const res = await fetch('readmefirst.txt', { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const text = (await res.text()).replace(/\r\n/g, '\n').trim();
+        return text || WELCOME_NOTE_FALLBACK;
+    } catch (e) {
+        console.warn('readmefirst.txt unavailable, using fallback:', e.message);
+        return WELCOME_NOTE_FALLBACK;
+    }
+}
 
 async function createWelcomeNote() {
     const nid = randomHex(8);
     try {
-        await uploadNote(nid, '', WELCOME_NOTE_TITLE, WELCOME_NOTE_BODY, new Date().toISOString());
+        await uploadNote(nid, '', WELCOME_NOTE_TITLE, await welcomeNoteBody(), new Date().toISOString());
         await saveIndexCache();
         return nid;
     } catch (e) {
@@ -1393,7 +1554,7 @@ function renderAdminAck() {
         strong.textContent = '👑 You are the administrator of this server.';
         el.appendChild(strong);
         el.appendChild(document.createTextNode(
-            ' Purge tools are in the left panel; every purge is audit-logged.'));
+            ' The [Purge All] button is in the row below your notes; every purge is audit-logged.'));
     }
 }
 
@@ -1403,16 +1564,20 @@ function renderIdStatus() {
     if (!el) return;
     el.textContent = '';
     const strong = document.createElement('strong');
-    strong.textContent = state.isNew
-        ? 'A new identity was created in this browser just now.'
-        : 'Your identity for this browser:';
+    strong.textContent = state.sessionOnly
+        ? 'Session identity — NOT saved in this browser:'
+        : state.isNew
+            ? 'A new identity was created in this browser just now.'
+            : 'Your identity for this browser:';
     el.appendChild(strong);
-    if (!state.isNew) {
+    if (!state.isNew || state.sessionOnly) {
         el.appendChild(document.createTextNode(' '));
         const code = document.createElement('code');
         code.textContent = state.uid;
         el.appendChild(code);
-        el.appendChild(document.createTextNode(' — the master key lives only here.'));
+        el.appendChild(document.createTextNode(state.sessionOnly
+            ? ' — in memory only, until this tab is closed or reloaded.'
+            : ' — the master key lives only here.'));
     }
 }
 
@@ -1444,12 +1609,15 @@ function wirePassPair(pass1Id, pass2Id, stateId, goId, readyMsg) {
     return refresh;
 }
 
-function wireFileDlg(fileId, passId, goId, readyMsg, emptyMsg) {
-    const f = $(fileId), p = $(passId), btn = $(goId);
+function wireFileDlg(fileId, passId, goIds, readyMsg, emptyMsg) {
+    const f = $(fileId), p = $(passId);
+    const btns = (Array.isArray(goIds) ? goIds : [goIds]).map(id => $(id)).filter(Boolean);
     const refresh = () => {
         const ok = f.files.length > 0 && p.value.length > 0;
-        btn.disabled = !ok;
-        btn.classList.toggle('ready', ok);
+        for (const b of btns) {
+            b.disabled = !ok;
+            b.classList.toggle('ready', ok);
+        }
     };
     f.addEventListener('change', refresh);
     p.addEventListener('input', refresh);
@@ -1457,14 +1625,15 @@ function wireFileDlg(fileId, passId, goId, readyMsg, emptyMsg) {
 }
 
 function wireDialogs() {
-    /* identity export (.npid) */
+    /* identity export (.npid) — the button row below the note */
     const dlgExport = $('dlgExport');
     const refreshExp = wirePassPair('expPass', 'expPass2', 'expState', 'expGo',
         'Ready — your identity will be encrypted and downloaded as a .npid file.');
-    $('exportid').addEventListener('click', () => {
+    const openExportId = () => {
         $('expPass').value = ''; $('expPass2').value = ''; refreshExp();
         dlgExport.showModal();
-    });
+    };
+    $('btnExportIdEd').addEventListener('click', openExportId);
     $('expCancel').addEventListener('click', () => dlgExport.close());
     $('expGo').addEventListener('click', async () => {
         try {
@@ -1475,39 +1644,56 @@ function wireDialogs() {
         } catch (e) { setStatus('Export failed: ' + e.message, 'err'); }
     });
 
-    /* identity import (.npid) */
-    const dlgImport = $('dlgImport');
-    wireFileDlg('impFile', 'impPass', 'impGo', '', '');
-    $('importid').addEventListener('click', () => {
-        $('impFile').value = ''; $('impPass').value = '';
-        dlgImport.showModal();
+    /* identity import (.npid) — permanent OR session-only; promise-driven so
+       the new-user gate can await the outcome (openImportDialog/settle) */
+    wireFileDlg('impFile', 'impPass', ['impGo', 'impSession'], '', '');
+    const openImport = () => { openImportDialog(); };
+    $('btnImportIdEd').addEventListener('click', openImport);
+    $('impCancel').addEventListener('click', () => settleImportDialog(null));
+    $('dlgImport').addEventListener('close', () => {
+        /* Esc (or any close that was not a settled import) resolves null */
+        if (importDialogResolve) settleImportDialog(null);
     });
-    $('impCancel').addEventListener('click', () => dlgImport.close());
-    $('impGo').addEventListener('click', async () => {
+    const doImport = async mode => {
         const f = $('impFile').files[0];
         const p = $('impPass').value;
         if (!f || !p) return;
         try {
             setStatus('Decrypting identity file…');
             const id = await readIdentityFile(f, p);
-            const ok = await confirmDlg(
-                'Replace the identity stored in this browser with the imported one?\n\n' +
-                'Your current notes stay on the server, but will no longer be visible here.',
-                'Replace identity', true);
-            if (!ok) return;
-            await applyImportedIdentity(id);
-            dlgImport.close();
+            if (mode === 'permanent') {
+                const ok = await confirmDlg(
+                    'Import this identity PERMANENTLY?\n\n' +
+                    'The id, master key and nickname are saved in this browser (localStorage) — they survive reloads and restarts.\n' +
+                    'The identity stored here now is replaced: its notes stay on the server, but are no longer visible.',
+                    'Import permanently', true);
+                if (!ok) return;
+                await applyImportedIdentity(id);
+                settleImportDialog('permanent');
+            } else {
+                const ok = await confirmDlg(
+                    'Import this identity for THIS SESSION ONLY?\n\n' +
+                    'The id and master key live in memory only — nothing is written to this browser, and they are gone when you close or reload the tab.\n' +
+                    'Good for a one-off look: export the identity (or a notebook backup) before you leave if you want to keep the notes.',
+                    'Import for this session', true);
+                if (!ok) return;
+                await applySessionIdentity(id);
+                settleImportDialog('session');
+            }
         } catch (e) { setStatus('Import failed: ' + e.message, 'err'); }
-    });
+    };
+    $('impGo').addEventListener('click', () => doImport('permanent'));
+    $('impSession').addEventListener('click', () => doImport('session'));
 
-    /* notebook export (.npnb) */
+    /* notebook export (.npnb) — the button row below the note */
     const dlgExportNb = $('dlgExportNb');
     const refreshExpNb = wirePassPair('expNbPass', 'expNbPass2', 'expNbState', 'expNbGo',
         'Ready — the full notebook (identity + all notes) will be encrypted and downloaded.');
-    $('exportnb').addEventListener('click', () => {
+    const openExportNb = () => {
         $('expNbPass').value = ''; $('expNbPass2').value = ''; refreshExpNb();
         dlgExportNb.showModal();
-    });
+    };
+    $('btnExportNbEd').addEventListener('click', openExportNb);
     $('expNbCancel').addEventListener('click', () => dlgExportNb.close());
     $('expNbGo').addEventListener('click', async () => {
         try {
@@ -1518,13 +1704,14 @@ function wireDialogs() {
         } catch (e) { setStatus('Backup failed: ' + e.message, 'err'); }
     });
 
-    /* notebook import (.npnb) */
+    /* notebook import (.npnb) — the button row below the note */
     const dlgImportNb = $('dlgImportNb');
     wireFileDlg('impNbFile', 'impNbPass', 'impNbGo', '', '');
-    $('importnb').addEventListener('click', () => {
+    const openImportNb = () => {
         $('impNbFile').value = ''; $('impNbPass').value = '';
         dlgImportNb.showModal();
-    });
+    };
+    $('btnImportNbEd').addEventListener('click', openImportNb);
     $('impNbCancel').addEventListener('click', () => dlgImportNb.close());
     $('impNbGo').addEventListener('click', async () => {
         const f = $('impNbFile').files[0];
@@ -1536,6 +1723,9 @@ function wireDialogs() {
             dlgImportNb.close();
         } catch (e) { setStatus('Restore failed: ' + e.message, 'err'); }
     });
+
+    /* delete identity — button row below the note (disabled for the admin) */
+    $('btnDelIdentityEd').addEventListener('click', deleteIdentity);
 
     /* verify + purge close buttons */
     $('verifyClose').addEventListener('click', () => $('dlgVerify').close());
@@ -1588,7 +1778,7 @@ function wireEvents() {
 
     /* admin */
     $('btnRegister').addEventListener('click', registerAdmin);
-    $('btnPurge').addEventListener('click', openPurgeDlg);
+    $('btnPurgeEd').addEventListener('click', openPurgeDlg);
     $('purgeConfirm').addEventListener('input', () => {
         $('purgeGo').disabled = $('purgeConfirm').value !== 'PURGE';
     });
@@ -1645,37 +1835,40 @@ async function init() {
            now stale: detectPurgeReset() drops it, and everything below runs as
            a brand-new visitor. */
         resetReason = detectPurgeReset();
+        /* A browser with no saved identity is asked: create a new one, or
+           import an exported identity — permanently or for this session.
+           The result keeps init from overwriting the import's own status
+           line with the generic "Ready — …" one. */
+        let gateResult = '';
+        if (state.isNew) gateResult = await gateNewIdentity(resetReason);
         await ensureIndex();
         updateAdminUI();
         updateQuota();
         renderTree();
         renderIdStatus();
 
-        let newIdentityStatus = '';
-        if (state.isNew && state.tree.notes.length === 0 && state.tree.dirs.length === 0) {
-            const nid = await createWelcomeNote();
-            if (nid) {
-                await refreshTree();
-                renderTree();
-                await openNote(nid, '');
-            }
-            newIdentityStatus = resetReason === 'purge'
-                ? 'The administrator purged the server — your old notes are gone for good. This browser was reset and a brand-new identity created; export it (left panel) to keep your notebook safe.'
-                : resetReason === 'reinit'
-                    ? 'The server’s note storage was wiped or reinitialised — your old notes are gone for good. This browser was reset and a brand-new identity created; export it (left panel) to keep your notebook safe.'
-                    : 'New identity created in this browser — export it (left panel) to move your notebook elsewhere.';
-        } else {
+        /* Brand-new identity (and not a session import): seed the welcome
+           note; its status line gets the last word below. */
+        const newIdentityStatus = state.sessionOnly ? '' : await seedNewIdentity(resetReason);
+        if (!newIdentityStatus && !state.sessionOnly && gateResult !== 'permanent') {
             const count = Object.keys(state.index.notes).length;
             setStatus(count
                 ? 'Ready — ' + count + ' note(s) available.'
                 : 'Ready — empty notebook. Create your first note.', 'ok');
         }
-        /* Nickname: asked once for ANY identity without one yet — created
-           just now, already present from before the feature, or imported
-           from an older export file. */
-        await maybeAskNickname();
-        /* keep the export hint as the last word on a first visit */
+        /* Nickname: asked once for ANY persisted identity without one yet —
+           created just now, already present from before the feature, or
+           imported from an older export file. Session identities are never
+           persisted, so they are never asked (a nickname cannot be stored). */
+        if (!state.sessionOnly) await maybeAskNickname();
+        /* keep the identity/reset explanation as the last word on a first visit */
         if (newIdentityStatus) setStatus(newIdentityStatus, resetReason ? 'err' : 'warn');
+        else if (resetReason && !state.isNew && !state.sessionOnly) {
+            /* an imported identity met a purged / reinitialised server */
+            setStatus(resetReason === 'purge'
+                ? 'Heads-up: the server was purged since this browser’s last visit — any notes stored under the imported identity were deleted. Restore a .npnb notebook backup if you have one.'
+                : 'Heads-up: the server’s note storage was wiped or reinitialised since this browser’s last visit — any notes stored under the imported identity were deleted. Restore a .npnb notebook backup if you have one.', 'err');
+        }
     } catch (e) {
         setStatus('Server error: ' + e.message, 'err');
     }

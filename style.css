@@ -117,8 +117,22 @@ button { font-family: var(--font); }
 .btn.ghost:hover { border-color: var(--accent); background: var(--panel2); }
 .btn.danger { background: transparent; color: var(--danger); border-color: var(--danger); }
 .btn.danger:hover:not(:disabled) { background: var(--danger); border-color: var(--danger); color: #fff; }
-.btn.ready { background: var(--go); border-color: var(--go); }
+/* armed state: white text on green for ALL ready buttons — a ghost button
+   would otherwise inherit the theme's text colour (black in the light theme)
+   and end up dark-on-dark-green next to its white-text sibling */
+.btn.ready { background: var(--go); border-color: var(--go); color: #fff; }
 .btn.ready:hover { background: var(--go); filter: brightness(1.15); }
+/* armed ghost button: stay green on hover (the generic .btn.ghost:hover
+   would otherwise repaint it panel-coloured behind white text) */
+.btn.ghost.ready:hover { background: var(--go); border-color: var(--go); }
+
+/* identity-import armed state: permanent = red, session-only = green, so the
+   two side-by-side buttons read as "destructive-ish vs temporary" at a glance.
+   Higher specificity than .btn.ready above; both keep white text. */
+#impGo.ready       { background: var(--danger); border-color: var(--danger); color: #fff; }
+#impGo.ready:hover { background: var(--danger); border-color: var(--danger); filter: brightness(1.15); }
+#impSession.ready       { background: var(--go); border-color: var(--go); color: #fff; }
+#impSession.ready:hover { background: var(--go); border-color: var(--go); filter: brightness(1.15); }
 
 /* nickname edit chip + administrator acknowledgement (welcome screen) */
 .nickedit {
@@ -133,22 +147,8 @@ button { font-family: var(--font); }
   background: var(--panel2); font-size: .95em;
 }
 
-.widebtn {
-  width: 100%;
-  text-align: left;
-  padding: 8px 10px;
-  background: var(--panel2);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  cursor: pointer;
-  font-size: .83rem;
-  margin-bottom: 6px;
-}
-.widebtn:hover { border-color: var(--accent); }
-.widebtn .fmt { color: var(--muted); font-size: .74rem; }
-.widebtn.danger { color: var(--danger); border-color: var(--danger); background: transparent; }
-.widebtn.danger:hover { background: var(--danger); color: #fff; }
+/* (.widebtn lived here — the nav-panel identity/purge buttons moved to the
+   row below the note editor and use .btn instead.) */
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
@@ -236,14 +236,7 @@ aside#nav {
 
 .sideSep { border-top: 1px solid var(--border); margin: 4px 0; flex: none; }
 
-#admintitle {
-  font-size: .72rem;
-  text-transform: uppercase;
-  letter-spacing: .07em;
-  color: var(--muted);
-  margin: 2px 0 6px;
-}
-#adminhint, #idhint { color: var(--muted); font-size: .72rem; line-height: 1.45; }
+#idhint { color: var(--muted); font-size: .72rem; line-height: 1.45; }
 #idhint { padding: 4px 2px 2px; }
 
 #quota { margin-top: auto; padding-top: 8px; flex: none; }
@@ -321,7 +314,9 @@ code { background: var(--panel2); padding: 1px 5px; border-radius: 4px; font-fam
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-right: auto;   /* bottom-LEFT of the note (was margin-left: auto) */
+  /* controls flow left-to-right in one row: [New note] [Move…] | [identity
+     buttons]. (Was margin-right:auto — that only mattered before the row
+     grew the identity button group; the .btnsep now draws the division.) */
 }
 #moveto {
   background: var(--panel);
@@ -331,6 +326,15 @@ code { background: var(--panel2); padding: 1px 5px; border-radius: 4px; font-fam
   padding: 6px 8px;
   font-size: .82rem;
   max-width: 190px;
+}
+/* thin separator between the note controls and the identity button group
+   (Export/Import identity, Export/Import Notebook, Delete Identity) */
+.btnsep {
+  width: 1px;
+  align-self: stretch;
+  background: var(--border);
+  flex: none;
+  margin: 3px 0;
 }
 
 /* ---------- footer / status ---------- */
@@ -389,7 +393,7 @@ dialog input[type='text'] {
   font-size: .92rem;
 }
 dialog input[type='file'] { display: block; margin-top: 4px; color: var(--muted); font-size: .84rem; width: 100%; }
-.dlgbtns { display: flex; gap: 10px; margin-top: 14px; }
+.dlgbtns { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
 .dlgstate { font-size: .78rem; min-height: 1.2em; color: var(--muted); }
 .dlgstate.ok { color: var(--ok); }
 .dlgstate.bad { color: var(--warn); }
@@ -433,6 +437,7 @@ pre.serverblob {
   #welcome { padding: 20px 18px; }
   #editor { padding: 12px; }
   .movelabel { margin-left: 0; }
+  .btnsep { display: none; }   /* the wrapped mobile row needs no divider */
 }
 @media (min-width: 769px) {
   #navToggle { display: none; }

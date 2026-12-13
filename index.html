@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
-<title>PrivateNotepad — zero-knowledge notepad</title>
+<title>notseen — a private notepad</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -12,8 +12,8 @@
   <button id="navToggle" class="iconbtn" title="Show navigation" aria-label="Show navigation">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h18"/></svg>
   </button>
-  <h1 id="homeLink" title="Show welcome screen &amp; instructions">PrivateNotepad</h1>
-  <span class="sub">your notes, encrypted in your browser &mdash; the server only sees ciphertext</span>
+  <h1 id="homeLink" title="Show welcome screen &amp; instructions">notseen</h1>
+  <span class="sub">a private notepad, accessible from any computer, encrypted by your browser, the server sees only ciphertext</span>
   <span class="spacer"></span>
   <button id="themeToggle" class="iconbtn" title="Toggle light/dark theme" aria-label="Toggle light or dark theme">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
@@ -53,17 +53,9 @@
     <div id="tree" role="tree" aria-label="Notes and folders"></div>
 
     <div class="sideSep"></div>
-    <button id="exportid" type="button" class="widebtn">Export identity… <span class="fmt">(.npid)</span></button>
-    <button id="importid" type="button" class="widebtn">Import identity… <span class="fmt">(.npid)</span></button>
-    <button id="exportnb" type="button" class="widebtn">Export notebook backup… <span class="fmt">(.npnb)</span></button>
-    <button id="importnb" type="button" class="widebtn">Import notebook backup… <span class="fmt">(.npnb)</span></button>
-
-    <div id="adminbox" hidden>
-      <div class="sideSep"></div>
-      <div id="admintitle">Administrator</div>
-      <button id="btnPurge" type="button" class="widebtn danger">Purge all other users…</button>
-      <div id="adminhint">You can delete other users&rsquo; ciphertext. You can never read it.</div>
-    </div>
+    <!-- The identity buttons (Export/Import identity, Export/Import Notebook,
+         Delete Identity) and the admin's Purge All live in the row below the
+         note editor now — the nav panel is notes-and-folders only. -->
 
     <div id="quota">
       <div id="quotabar"><div id="quotafill"></div></div>
@@ -103,9 +95,21 @@
         <!-- No Save/Delete buttons here on purpose: notes autosave, and the
              delete icon lives in the navigator toolbar. Ctrl+S still works.
              Ctrl+N is trapped by every browser (new-tab, not cancelable), so
-             new notes also get a real, labelled button here. -->
+             new notes also get a real, labelled button here.
+             The right-hand group manages the IDENTITY itself (these replaced
+             the left-panel buttons): Delete Identity only ever removes the
+             key from THIS browser and is disabled for the administrator;
+             Purge All (shown to the administrator only) deletes every OTHER
+             user's stored ciphertext. -->
         <button id="btnNewNoteBottom" type="button" class="btn" title="Start a new note">+ New note</button>
         <label class="movelabel">Move this note to <select id="moveto" aria-label="Move note to folder"></select></label>
+        <span class="btnsep" aria-hidden="true"></span>
+        <button id="btnExportIdEd" type="button" class="btn ghost" title="Export this identity as a passphrase-encrypted .npid file">Export identity</button>
+        <button id="btnImportIdEd" type="button" class="btn ghost" title="Import an identity from a .npid file — permanently, or for this session only">Import identity</button>
+        <button id="btnExportNbEd" type="button" class="btn ghost" title="Export the whole notebook (identity + every note and folder) as a .npnb backup">Export Notebook</button>
+        <button id="btnImportNbEd" type="button" class="btn ghost" title="Restore a .npnb notebook backup — replaces this browser's identity with the one inside">Import Notebook</button>
+        <button id="btnDelIdentityEd" type="button" class="btn danger" title="Delete this identity from this browser">Delete Identity</button>
+        <button id="btnPurgeEd" type="button" class="btn danger" title="Delete every other user's stored ciphertext — you can never read it" hidden>Purge All</button>
       </div>
     </section>
   </section>
@@ -136,8 +140,13 @@
 <dialog id="dlgImport">
   <h2>Import identity</h2>
   <p class="hint">Choose an exported <code>.npid</code> file and type the passphrase it was
-  encrypted with. This replaces the identity stored in this browser; your notes then load
-  from the server under that identity.</p>
+  encrypted with, then pick how deep it goes. Either way the identity replaces the one
+  stored in this browser, and your notes load from the server under it:</p>
+  <p class="hint"><strong>Permanently</strong> — id + master key + nickname are saved in this
+  browser (localStorage) and survive reloads and restarts.<br>
+  <strong>This session only</strong> — id + master key live in memory only; nothing is written
+  to this browser and they are gone when you close or reload the tab. Export before you
+  leave if you want to keep the notes.</p>
   <label>Identity file
     <input id="impFile" type="file" accept=".npid,application/json">
   </label>
@@ -146,8 +155,18 @@
   </label>
   <div id="impState" class="dlgstate"></div>
   <div class="dlgbtns">
-    <button id="impGo" type="button" class="btn" disabled>Decrypt &amp; import</button>
+    <button id="impGo" type="button" class="btn" disabled>Import identity permanently</button>
+    <button id="impSession" type="button" class="btn ghost" disabled>Import for this session only</button>
     <button id="impCancel" type="button" class="btn ghost">Cancel</button>
+  </div>
+</dialog>
+
+<dialog id="dlgNewUser">
+  <h2>Welcome to PrivateNotepad</h2>
+  <p class="hint pre-line" id="newUserMsg"></p>
+  <div class="dlgbtns">
+    <button id="nuCreate" type="button" class="btn">Create a new identity</button>
+    <button id="nuImport" type="button" class="btn ghost">Import an identity</button>
   </div>
 </dialog>
 

@@ -12,13 +12,21 @@ ciphertext blobs. Same trust model as (and inspired by) PrivateBin, but with per
 - **No accounts, no database, no tracking** — one PHP file and flat files on disk
 - **Your key never leaves the browser** — export a passphrase-encrypted `.npid`
   (identity) or `.npnb` (entire notebook) to move between machines
+- **Identity management under your notes** — a button row below the note
+  editor carries Export/Import identity, Export/Import Notebook,
+  **Delete Identity** (this browser only; refused for the administrator)
+  and **Purge All** (shown to the administrator only). These replaced the
+  left-panel buttons; the nav panel is notes-and-folders only. A browser
+  with no saved identity is asked up front: **create a new one** or
+  **import** an exported identity — permanently, or *for this session
+  only* (memory only; gone when the tab closes)
 - **Verify any note** — see the exact ciphertext the server stores, beside its
   decrypted plaintext, with a SHA-256 of the blob
 - **Purge-aware** — if an admin wipes storage, returning users are detected and
   started fresh automatically; every purge is audit-logged
 - **No recovery, by design** — lose the passphrase and the ciphertext is
   mathematically unreachable. That is the point.
-- **Tested** — 105 server-integration tests + 55 headless-browser UI assertions
+- **Tested** — 121 server-integration tests + 89 headless-browser UI assertions
 
 **v3 over v2:** folder file-manager (one level deep), move/rename/delete,
 verify-note (see the actual ciphertext the server stores), rebuild-view
@@ -29,12 +37,17 @@ of the existing `.npid` identity export.
 
 ## How it works
 
-1. **First visit**: the browser generates a random 256-bit master key and a
-   random 16-hex user id, both in `localStorage`. The key is never sent
-   anywhere; the id is just a namespace label the server stores encrypted blobs under.
-   A "Read me first" note with instructions is created automatically and the
-   welcome screen offers the (one-time) administrator registration while the
-   slot is free.
+1. **First visit**: the app asks. **[Create a new identity]** generates a
+   random 256-bit master key and a random 16-hex user id in this browser
+   (`localStorage`); **[Import an identity]** loads an exported `.npid` —
+   either **permanently** (id + key saved in this browser, survives reloads)
+   or **for this session only** (in memory only; nothing is written, and a
+   reload asks again). The key is never sent anywhere; the id is just a
+   namespace label the server stores encrypted blobs under. A brand-new
+   identity gets a "Read me first" note with instructions automatically, and
+   the welcome screen offers the (one-time) administrator registration while
+   the slot is free. The same question is asked after an admin purge or a
+   wiped data directory, and after **Delete Identity**.
 2. **Notes** — each note is encrypted as `{t: title, c: content, cr, up}` and
    uploaded as one blob. Folder names are encrypted the same way, in a tiny
    per-folder metadata blob.
@@ -43,9 +56,18 @@ of the existing `.npid` identity export.
    names) so the tree renders without decrypting every note. If the cache is
    lost, desyncs, or you press the rebuild button, it is reconstructed from
    the listing by decrypting the blobs, nothing is ever unrecoverable.
-4. **Identity export / import**: unchanged from v2: a passphrase-wrapped
-   `.npid` file (PBKDF2-SHA256, 250k iterations + AES-256-GCM), handled
-   entirely in the browser.
+4. **Identity export / import**: a passphrase-wrapped `.npid` file (PBKDF2-
+   SHA256, 250k iterations + AES-256-GCM), handled entirely in the browser.
+   The buttons live in the row below the note editor (the left-panel
+   copies were removed).
+   Importing offers two depths: **permanently** (id + key saved in
+   `localStorage`) or **this session only** (memory only — for a one-off
+   look; export before you leave to keep the notes). **Delete Identity**
+   (editor row) removes the id + key + nickname from this browser and re-asks
+   the create/import question. It never touches the server — the ciphertext
+   stays, unreachable without the key — and it is refused for the
+   administrator identity (an honour-system rule, like the rest of the
+   no-account model: clearing site data by hand still works).
 5. **Notebook backup**: new in v3, a ".npnb" file containing the identity
    **plus every note and folder**, sealed under a passphrase you choose.
    Importing it on another browser adopts that identity and restores the
@@ -105,18 +127,21 @@ meta, 50 MB total per user (quota; the error is reported, uploads rejected).
 - The admin slot is **claimed once, on purpose**: while no administrator is
   registered, every visitor sees the offer on the welcome screen. Nobody
   inherits it by accident, and it cannot be claimed twice (409).
-- An administrator gets a **Purge** button: a preview counts the other users
-  and files, then deleting requires typing `PURGE`. Every purge (and every
+- An administrator gets a **Purge All** button in the row below the note
+  editor (hidden from everyone else): a preview counts the other users and
+  files, then deleting requires typing `PURGE`. Every purge (and every
   registration) is appended to `data/audit.log`.
 - **Purged users start fresh automatically:** every real purge bumps a
   server-wide counter (`data/purge.epoch`) shipped with every tree response;
   each browser records the counter it last saw. When a non-admin user returns
   and the counter has advanced, their server-side data is provably gone — the
   app then wipes the stale local identity (id, key, nickname), explains what
-  happened, and boots as a brand-new visitor (new identity, welcome note,
-  nickname prompt). The administrator is never reset by their own purge, and
-  the reset is guarded by an empty tree, so a stale counter can never destroy
-  a key that still has notes behind it.
+  happened, and asks the create-or-import question like any other new
+  browser (a re-imported identity even gets a heads-up that the server copy
+  was purged — restore a `.npnb` backup to bring the notes back). The
+  administrator is never reset by their own purge, and the reset is guarded
+  by an empty tree, so a stale counter can never destroy a key that still
+  has notes behind it.
 - **A deleted data directory is caught too:** `rm -rf data/` takes
   `purge.epoch` with it, so the epoch alone cannot detect it. The server
   therefore also writes a one-time generation token (`data/server.id`) into
@@ -240,7 +265,7 @@ cp api.php /tmp/pntest/ && cp api.php /tmp/pntest-quota/
 sed -i 's/50 \* 1024 \* 1024/1 * 1024 * 1024/' /tmp/pntest-quota/api.php   # tiny quota
 rm -rf /tmp/pntest/data /tmp/pntest-quota/data
 (cd /tmp/pntest && php -S 127.0.0.1:8087 &) ; (cd /tmp/pntest-quota && php -S 127.0.0.1:8088 &)
-node tests/integration-test.js        # expects 82 passed, 0 failed
+node tests/integration-test.js        # expects 121 passed, 0 failed
 ```
 
 Covered: crypto roundtrips + tamper detection, passphrase sealing, v2 blob
@@ -250,20 +275,24 @@ audit log, own-data survival), purge-epoch accounting (preview never advances
 it, purge does) and the client-side fresh-start logic (stale epoch + empty
 tree + non-admin ⇒ identity wiped and regenerated; admin exempt; guard against
 resetting a key that still has notes), full `.npnb` backup→restore cycle under
-a new identity, and quota rejection.
+a new identity, permanent-vs-session-only identity-import semantics, and
+quota rejection.
 
 ### UI tests (real browser)
 
 `tests/ui-test.js` drives a headless Firefox against a throwaway instance via
 Playwright and writes screenshots to `tests/shots/` for visual inspection:
-first visit + nickname prompt (new AND pre-existing identities) + welcome
-note, admin registration +
-welcome-screen acknowledgement, folder create/expand, buttonless editor
-(autosave only), verify dialog, move,
-title/content search, both themes, purge-dialog wiring, reload persistence
+first visit through the new-user gate (create vs import, Esc-blocked) +
+nickname prompt (new AND pre-existing identities) + welcome note, admin
+registration + welcome-screen acknowledgement + Purge All appearing in the
+editor row, the identity button row below the note, folder create/expand,
+buttonless editor (autosave only), verify dialog, move, title/content
+search, both themes, purge-dialog wiring, reload persistence
 (“Welcome back, …”), a real two-user admin purge after which the purged
-user's browser auto-resets to a brand-new identity (second browser context),
-mobile drawer — 47 assertions including "zero console/page errors".
+user's browser is asked create-or-import again, session-only and permanent
+identity imports through the gate, Delete Identity for a non-admin
+(second/third browser contexts), mobile drawer — 89 assertions including
+"zero console/page errors".
 
 ```bash
 # one-time: install Playwright + its Firefox build (no root needed)
@@ -271,7 +300,7 @@ mkdir -p ~/pn-uitest && cd ~/pn-uitest && npm init -y \
   && npm i playwright && npx playwright install firefox
 
 # point a throwaway web root at a COPY of the code, serve it, then:
-node tests/ui-test.js        # expects 47 passed, 0 failed
+node tests/ui-test.js        # expects 89 passed, 0 failed
 ```
 
 `tests/public-smoke.js` is the same idea aimed at a **public deployment**
