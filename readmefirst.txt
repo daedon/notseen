@@ -12,13 +12,16 @@ HOW YOUR NOTES ARE STORED
 -   the circular-arrow button rebuilds, even a lost display cache never loses notes.
 
 MOVING TO ANOTHER COMPUTER
+
 - [Export identity] lets you download a .npid file with your id & key, 
   encrypted under  a passphrase you choose (PBKDF2-SHA256, 250k iterations). 
+
 - [Import identity] lets you import your npid identity on as other machines.
   to be able to access your notes anywhere.
 
 - [Export notebook] lets you download a full backup of your identity, and 
    every note and folder, in one passphrase-encrypted file. 
+
 - [Import notebook] lets you imort everything from another browser,
   restores your identity and your whole notebook.
 
