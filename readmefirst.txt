@@ -9,7 +9,7 @@ HOW YOUR NOTES ARE STORED
   The server only sees opaque ciphertext.
 - Folders and their names are encrypted too. The server sees folder ids and sizes, never names.
 - The file tree on the left is rebuilt from the server's file listing at any time,
--   the circular-arrow button rebuilds, even a lost display cache never loses notes.
+- the circular-arrow button rebuilds, even a lost display cache never loses notes.
 
 MOVING TO ANOTHER COMPUTER
 
@@ -30,7 +30,7 @@ MOVING TO ANOTHER COMPUTER
   The server cannot help you, that's the zero-knowledge trade-off.
 
 A FEW WARNINGS
-- Clearing this site's data deletes your key. Export first.
+- Clearing the site's data deletes your key. Export first.
 - Delete is delete: there is no trash. The server removes the file for good.
 - While no administrator is registered, the offer to claim the role appears
   on the welcome screen. An admin can PURGE other users' files — never read

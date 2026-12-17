@@ -44,7 +44,9 @@ of the existing `.npid` identity export.
    or **for this session only** (in memory only; nothing is written, and a
    reload asks again). The key is never sent anywhere; the id is just a
    namespace label the server stores encrypted blobs under. A brand-new
-   identity gets a "Read me first" note with instructions automatically, and
+   identity gets a "Read me first" note with instructions automatically (the
+   text lives in `readmefirst.txt` and is fetched when the identity is created,
+   so it can be edited without touching code), and
    the welcome screen offers the (one-time) administrator registration while
    the slot is free. The same question is asked after an admin purge or a
    wiped data directory, and after **Delete Identity**.
@@ -81,6 +83,7 @@ of the existing `.npid` identity export.
 | `app.js`              | Frontend logic + WebCrypto; DOM-free storage core |
 | `style.css`           | Two themes (light/dark) via CSS custom properties |
 | `api.php`             | Backend: stores ciphertext blobs only            |
+| `readmefirst.txt`     | "Read me first" welcome-note text, fetched at runtime when a new identity is created — edit it freely, no code changes needed |
 | `data/`               | Runtime storage (see layout below)               |
 | `tests/integration-test.js` | Node integration tests for the storage core |
 
